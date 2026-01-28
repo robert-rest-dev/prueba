@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberSec | CMS & Blog Multiusuario</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0a0a0a;
+            color: #e5e5e5;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .glass {
+            background: rgba(23, 23, 23, 0.8);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .card-hover:hover {
+            border-color: #3b82f6;
+            transform: translateY(-2px);
+        }
+        .transition-all { transition: all 0.3s ease; }
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0a0a0a; }
+        ::-webkit-scrollbar-thumb { background: #262626; border-radius: 10px; }
+    </style>
+</head>
+<body class="selection:bg-blue-500/30">
+
+    <!-- Header / Navigation -->
+    <nav class="fixed top-0 w-full z-50 glass">
+        <div class="max-w-6xl mx-auto px-6 h-20 flex items-center justify-between">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="renderHome()">
+                <div class="w-8 h-8 bg-blue-600 rounded flex items-center justify-center font-bold text-white italic">C</div>
+                <span class="text-xl font-bold tracking-tighter uppercase">CyberSec<span class="text-blue-500">.</span></span>
+            </div>
+            
+            <div id="public-nav" class="hidden md:flex gap-8 text-sm font-medium text-neutral-400">
+                <button onclick="renderHome()" class="hover:text-white transition-all">Inicio</button>
+                <button onclick="filterByCategory('Vulnerabilidades')" class="hover:text-white transition-all">Vulnerabilidades</button>
+                <button onclick="filterByCategory('Tutoriales')" class="hover:text-white transition-all">Tutoriales</button>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <div id="search-container" class="relative group">
+                    <input type="text" id="searchInput" oninput="handleSearch(this.value)" placeholder="Buscar..." class="bg-neutral-900 border border-neutral-800 rounded-full px-4 py-1.5 text-sm focus:outline-none focus:border-blue-500 w-32 md:w-48 transition-all">
+                </div>
+                <button id="admin-toggle-btn" onclick="handleAuthAction()" class="text-[10px] border border-blue-500/50 text-blue-400 px-3 py-1 rounded-full hover:bg-blue-500 hover:text-white transition-all uppercase font-bold tracking-widest">
+                    Acceso
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main id="app" class="pt-32 pb-20 max-w-6xl mx-auto px-6 min-h-screen">
+        <!-- Contenido dinámico -->
+    </main>
+
+    <footer id="main-footer" class="border-t border-neutral-900 py-12">
+        <div class="max-w-5xl mx-auto px-6 text-center text-neutral-500 text-sm">
+            <p>&copy; 2024 CyberSec Blog CMS. Sistema de Seguridad Avanzado.</p>
+        </div>
+    </footer>
+
+    <script>
+        // --- DATA / STATE ---
+        let currentUser = null; // Almacena el objeto del usuario logueado
+
+        // Base de datos de usuarios (Simulada)
+        let usersDb = [
+            { username: "Admin-blog", password: "ad123min", name: "Administrador Principal" }
+        ];
+
+        let blogPosts = [
+            {
+                id: 1,
+                title: "Análisis de Zero-Day en Protocolos de Red Modernos",
+                excerpt: "Exploramos una nueva vulnerabilidad descubierta en la implementación de HTTP/3...",
+                content: "El protocolo HTTP/3, diseñado para mejorar la velocidad y seguridad de la web mediante el uso de QUIC, no está exento de fallos...",
+                category: "Vulnerabilidades",
+                author: "Admin Principal",
+                date: "24 Mayo, 2024",
+                readTime: "8 min",
+                image: "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&q=80&w=1000"
+            }
+        ];
+
+        let commentsDb = { 1: [] };
+
+        const app = document.getElementById('app');
+
+        // --- AUTH LOGIC ---
+
+        function handleAuthAction() {
+            if (currentUser) {
+                renderAdminDashboard();
+            } else {
+                renderLogin();
+            }
+        }
+
+        function renderLogin() {
+            app.innerHTML = `
+                <div class="max-w-md mx-auto mt-10 p-10 border border-neutral-800 bg-neutral-900/20 rounded-3xl shadow-2xl">
+                    <div class="text-center mb-10">
+                        <h2 class="text-3xl font-bold mb-2">Bienvenido</h2>
+                        <p class="text-xs text-neutral-500 uppercase tracking-widest">Identifícate para gestionar el contenido</p>
+                    </div>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="text-[10px] font-bold text-neutral-600 uppercase mb-2 block ml-1">Usuario</label>
+                            <input type="text" id="loginUser" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500 transition-all">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold text-neutral-600 uppercase mb-2 block ml-1">Contraseña</label>
+                            <input type="password" id="loginPass" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500 transition-all">
+                        </div>
+                        <div id="loginError" class="text-red-500 text-xs text-center hidden">Credenciales incorrectas</div>
+                        <button onclick="processLogin()" class="w-full bg-blue-600 py-4 rounded-xl font-bold hover:bg-blue-700 transition-all uppercase tracking-widest text-sm shadow-lg shadow-blue-900/20">Iniciar Sesión</button>
+                        
+                        <div class="pt-6 text-center border-t border-neutral-900 mt-6">
+                            <p class="text-sm text-neutral-500 mb-4">¿No tienes una cuenta?</p>
+                            <button onclick="renderRegister()" class="text-blue-500 text-xs font-bold uppercase tracking-wider hover:underline">Crear nuevo acceso analista</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderRegister() {
+            app.innerHTML = `
+                <div class="max-w-md mx-auto mt-10 p-10 border border-neutral-800 bg-neutral-900/20 rounded-3xl">
+                    <h2 class="text-2xl font-bold mb-2 text-center text-blue-500">Nuevo Registro</h2>
+                    <p class="text-[10px] text-neutral-600 mb-8 text-center uppercase tracking-widest">Añadir nuevo miembro al equipo</p>
+                    <div class="space-y-4">
+                        <input type="text" id="regName" placeholder="Nombre completo" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500">
+                        <input type="text" id="regUser" placeholder="Nombre de usuario" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500">
+                        <input type="password" id="regPass" placeholder="Contraseña segura" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500">
+                        <button onclick="processRegister()" class="w-full bg-neutral-800 py-4 rounded-xl font-bold hover:bg-white hover:text-black transition-all uppercase tracking-widest text-sm mt-4">Registrar Analista</button>
+                        <button onclick="renderLogin()" class="w-full text-neutral-500 text-xs py-2">Volver al login</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function processLogin() {
+            const user = document.getElementById('loginUser').value;
+            const pass = document.getElementById('loginPass').value;
+            const errorDiv = document.getElementById('loginError');
+
+            const foundUser = usersDb.find(u => u.username === user && u.password === pass);
+
+            if (foundUser) {
+                currentUser = foundUser;
+                document.getElementById('admin-toggle-btn').innerText = "Dashboard";
+                document.getElementById('public-nav').classList.add('hidden');
+                document.getElementById('search-container').classList.add('hidden');
+                renderAdminDashboard();
+            } else {
+                errorDiv.classList.remove('hidden');
+            }
+        }
+
+        function processRegister() {
+            const name = document.getElementById('regName').value;
+            const username = document.getElementById('regUser').value;
+            const password = document.getElementById('regPass').value;
+
+            if (!name || !username || !password) {
+                alert("Completa todos los campos");
+                return;
+            }
+
+            if (usersDb.some(u => u.username === username)) {
+                alert("El nombre de usuario ya existe");
+                return;
+            }
+
+            usersDb.push({ name, username, password });
+            alert("Usuario registrado con éxito. Ahora puedes iniciar sesión.");
+            renderLogin();
+        }
+
+        function logout() {
+            currentUser = null;
+            document.getElementById('admin-toggle-btn').innerText = "Acceso";
+            document.getElementById('public-nav').classList.remove('hidden');
+            document.getElementById('search-container').classList.remove('hidden');
+            renderHome();
+        }
+
+        // --- PUBLIC VIEWS ---
+
+        function renderHome(posts = blogPosts) {
+            let html = `
+                <header class="mb-16">
+                    <h1 class="text-4xl md:text-6xl font-bold mb-4 tracking-tight">Investigación de <span class="text-blue-500">Amenazas</span></h1>
+                    <p class="text-neutral-400 max-w-2xl text-lg">Portal especializado en ciberseguridad y análisis técnico de vulnerabilidades.</p>
+                </header>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            `;
+
+            posts.forEach(post => {
+                html += `
+                    <article onclick="renderPost(${post.id})" class="group cursor-pointer border border-neutral-900 bg-neutral-900/30 rounded-2xl overflow-hidden card-hover transition-all">
+                        <div class="aspect-video overflow-hidden">
+                            <img src="${post.image}" alt="${post.title}" class="w-full h-full object-cover group-hover:scale-105 transition-all duration-500 opacity-80 group-hover:opacity-100">
+                        </div>
+                        <div class="p-6">
+                            <div class="flex items-center gap-3 mb-4">
+                                <span class="text-[9px] uppercase tracking-widest bg-blue-600/20 text-blue-400 px-2 py-1 rounded font-bold">${post.category}</span>
+                            </div>
+                            <h2 class="text-xl font-bold mb-3 group-hover:text-blue-400 transition-all">${post.title}</h2>
+                            <p class="text-neutral-500 text-xs leading-relaxed mb-6 line-clamp-2">${post.excerpt}</p>
+                            <div class="flex items-center justify-between text-[10px] text-neutral-600 uppercase font-bold">
+                                <span>Por ${post.author}</span>
+                                <span>${post.date}</span>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            });
+
+            html += `</div>`;
+            app.innerHTML = html;
+        }
+
+        function renderPost(postId) {
+            const post = blogPosts.find(p => p.id === postId);
+            if (!post) return;
+            const comments = commentsDb[postId] || [];
+
+            const html = `
+                <div class="max-w-3xl mx-auto">
+                    <button onclick="renderHome()" class="mb-8 text-xs text-neutral-500 hover:text-white uppercase tracking-widest flex items-center gap-2">← Volver al inicio</button>
+                    <h1 class="text-4xl md:text-5xl font-bold mb-8 leading-tight">${post.title}</h1>
+                    <img src="${post.image}" class="w-full rounded-2xl mb-10 opacity-90 shadow-2xl">
+                    <div class="prose prose-invert text-neutral-300 text-lg leading-relaxed space-y-6 mb-20">${post.content}</div>
+                    
+                    <section class="mt-20 border-t border-neutral-900 pt-16">
+                        <h3 class="text-xl font-bold mb-8">Comentarios (${comments.length})</h3>
+                        <div class="bg-neutral-900/40 p-6 rounded-xl border border-neutral-800 mb-8">
+                            <input type="text" id="commentName" placeholder="Tu alias" class="w-full bg-black border border-neutral-800 rounded-lg px-4 py-2 text-sm mb-4 outline-none focus:border-blue-500">
+                            <textarea id="commentText" rows="3" placeholder="Comentario..." class="w-full bg-black border border-neutral-800 rounded-lg px-4 py-2 text-sm mb-4 outline-none focus:border-blue-500"></textarea>
+                            <button onclick="addComment(${postId})" class="bg-blue-600 text-white text-xs font-bold px-6 py-2 rounded-lg hover:bg-blue-700 uppercase">Publicar</button>
+                        </div>
+                        <div class="space-y-6">
+                            ${comments.map(c => `
+                                <div class="flex gap-4 p-4 border-l-2 border-neutral-800 bg-neutral-900/10">
+                                    <div class="flex-1">
+                                        <div class="flex justify-between items-center mb-2">
+                                            <span class="font-bold text-blue-400 text-sm">${c.name}</span>
+                                            <span class="text-[10px] text-neutral-600">${c.date}</span>
+                                        </div>
+                                        <p class="text-neutral-400 text-sm">${c.text}</p>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </section>
+                </div>
+            `;
+            app.innerHTML = html;
+        }
+
+        // --- ADMIN DASHBOARD ---
+
+        function renderAdminDashboard() {
+            if (!currentUser) return renderLogin();
+
+            app.innerHTML = `
+                <div class="flex flex-col md:flex-row gap-12">
+                    <aside class="w-full md:w-64 space-y-2">
+                        <div class="mb-10">
+                            <p class="text-[10px] font-bold text-neutral-600 uppercase tracking-widest mb-1">Analista activo</p>
+                            <p class="text-sm font-bold text-blue-400">${currentUser.name}</p>
+                        </div>
+                        <h2 class="text-xs font-bold text-neutral-600 uppercase tracking-widest mb-4">Módulos</h2>
+                        <button onclick="renderAdminDashboard()" class="w-full text-left px-4 py-3 rounded-xl bg-blue-600/10 text-blue-400 font-bold text-xs uppercase tracking-widest">Dashboard</button>
+                        <button onclick="renderPostEditor()" class="w-full text-left px-4 py-3 rounded-xl text-neutral-400 hover:bg-neutral-900 text-xs uppercase tracking-widest transition-all">Redactar Post</button>
+                        <button onclick="logout()" class="w-full text-left px-4 py-3 rounded-xl text-red-500 hover:bg-red-500/10 text-xs uppercase tracking-widest transition-all">Cerrar Sesión</button>
+                    </aside>
+
+                    <div class="flex-1">
+                        <div class="flex justify-between items-center mb-10">
+                            <h1 class="text-3xl font-bold tracking-tight">Mis Investigaciones</h1>
+                            <div class="flex gap-4">
+                                <div class="bg-neutral-900 border border-neutral-800 px-4 py-2 rounded-xl text-center">
+                                    <p class="text-[10px] text-neutral-500 uppercase font-bold">Total</p>
+                                    <p class="text-lg font-bold">${blogPosts.length}</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4">
+                            ${blogPosts.map(post => `
+                                <div class="bg-neutral-900/20 border border-neutral-900 p-6 rounded-2xl flex justify-between items-center">
+                                    <div>
+                                        <h3 class="font-bold mb-1">${post.title}</h3>
+                                        <p class="text-xs text-neutral-500 uppercase tracking-widest">${post.category} · ${post.date}</p>
+                                    </div>
+                                    <button onclick="deletePost(${post.id})" class="text-red-500/50 hover:text-red-500 text-xs font-bold uppercase transition-all">Eliminar</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderPostEditor() {
+            app.innerHTML = `
+                <div class="max-w-3xl mx-auto">
+                    <button onclick="renderAdminDashboard()" class="mb-8 text-xs text-neutral-500 hover:text-white uppercase tracking-widest">← Volver al Dashboard</button>
+                    <h1 class="text-3xl font-bold mb-10">Publicar Investigación</h1>
+                    
+                    <div class="space-y-6 bg-neutral-900/20 p-8 rounded-3xl border border-neutral-900">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="space-y-2">
+                                <label class="text-[10px] font-bold text-neutral-500 uppercase">Título del Reporte</label>
+                                <input type="text" id="newTitle" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500">
+                            </div>
+                            <div class="space-y-2">
+                                <label class="text-[10px] font-bold text-neutral-500 uppercase">Vector / Categoría</label>
+                                <select id="newCategory" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500">
+                                    <option>Vulnerabilidades</option>
+                                    <option>Tutoriales</option>
+                                    <option>Noticias</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <label class="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">URL Imagen de Cabecera</label>
+                            <input type="text" id="newImage" placeholder="https://..." class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500">
+                        </div>
+
+                        <div class="space-y-2">
+                            <label class="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Abstract / Resumen</label>
+                            <textarea id="newExcerpt" rows="2" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500"></textarea>
+                        </div>
+
+                        <div class="space-y-2">
+                            <label class="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Análisis Técnico</label>
+                            <textarea id="newContent" rows="8" class="w-full bg-black border border-neutral-800 rounded-xl px-4 py-3 outline-none focus:border-blue-500 mono text-sm"></textarea>
+                        </div>
+
+                        <button onclick="saveNewPost()" class="w-full bg-blue-600 py-4 rounded-xl font-bold hover:bg-blue-700 transition-all uppercase tracking-widest shadow-lg shadow-blue-900/30">Publicar Informe</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- CORE CMS LOGIC ---
+
+        function saveNewPost() {
+            const title = document.getElementById('newTitle').value;
+            const category = document.getElementById('newCategory').value;
+            const excerpt = document.getElementById('newExcerpt').value;
+            const content = document.getElementById('newContent').value;
+            const image = document.getElementById('newImage').value || "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=1000";
+
+            if(!title || !content) {
+                alert("Mínimo título y análisis técnico requeridos.");
+                return;
+            }
+
+            const newPost = {
+                id: Date.now(),
+                title,
+                category,
+                excerpt,
+                content,
+                image,
+                author: currentUser.name, // El autor es el usuario logueado
+                date: new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }),
+                readTime: "5 min"
+            };
+
+            blogPosts.unshift(newPost);
+            commentsDb[newPost.id] = [];
+            renderAdminDashboard();
+        }
+
+        function deletePost(id) {
+            if(confirm("¿Eliminar investigación definitivamente?")) {
+                blogPosts = blogPosts.filter(p => p.id !== id);
+                renderAdminDashboard();
+            }
+        }
+
+        function addComment(postId) {
+            const name = document.getElementById('commentName').value;
+            const text = document.getElementById('commentText').value;
+            if(!name || !text) return;
+
+            if(!commentsDb[postId]) commentsDb[postId] = [];
+            commentsDb[postId].unshift({ name, text, date: "Ahora" });
+            renderPost(postId);
+        }
+
+        function filterByCategory(cat) {
+            renderHome(blogPosts.filter(p => p.category === cat));
+        }
+
+        function handleSearch(q) {
+            const query = q.toLowerCase();
+            renderHome(blogPosts.filter(p => 
+                p.title.toLowerCase().includes(query) || 
+                p.category.toLowerCase().includes(query)
+            ));
+        }
+
+        // Init
+        window.onload = () => renderHome();
+
+    </script>
+</body>
+</html>
